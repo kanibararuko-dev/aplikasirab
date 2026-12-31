@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAB Pro - Aplikasi Rencana Anggaran Biaya Fleksibel</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+
+        /* Menghilangkan panah di input number */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+
+        #printDoc { display: none; }
+        @media print {
+            @page { size: A4 portrait; margin: 12mm 10mm 14mm; }
+            body { display: block !important; background: #fff !important; color: #000; min-height: 0 !important; }
+            body > *:not(#printDoc) { display: none !important; }
+            #printDoc { display: block !important; font-size: 9.5pt; line-height: 1.4; }
+            #printDoc h1 { font-size: 15pt; font-weight: 800; text-align: center; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 2px solid #000; }
+            #printDoc table { width: 100%; border-collapse: collapse; }
+            #printDoc .info td { padding: 1px 4px 1px 0; vertical-align: top; }
+            #printDoc .rab { margin-top: 10px; }
+            #printDoc .rab th, #printDoc .rab td { border: 1px solid #64748b; padding: 3px 5px; vertical-align: top; overflow-wrap: anywhere; }
+            #printDoc .rab th { background: #e2e8f0; }
+            #printDoc .r { text-align: right; white-space: nowrap; overflow-wrap: normal; }
+            #printDoc .c { text-align: center; }
+            #printDoc .b td { font-weight: 700; background: #f1f5f9; }
+            #printDoc thead { display: table-header-group; }
+            #printDoc tr, #printDoc .keep { break-inside: avoid; }
+            #printDoc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            #printDoc .words { margin: 8px 0; font-style: italic; }
+            #printDoc .notes { white-space: pre-wrap; margin-bottom: 12px; }
+            #printDoc .sig { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-top: 24px; }
+            #printDoc .sig p:last-child { margin-top: 70px; }
+        }
+        /* Toast Animation */
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideInRight 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation / Action Bar (No Print) -->
+    <header class="no-print bg-slate-900 text-white sticky top-0 z-40 shadow-md border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <!-- Brand -->
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="bg-blue-600 p-2 rounded-xl shadow-inner">
+                            <i data-lucide="calculator" class="w-6 h-6 text-white"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-lg font-bold tracking-tight leading-none">RAB Pro <span class="text-blue-400 font-medium text-xs px-2 py-0.5 bg-blue-950/60 border border-blue-800 rounded-full ml-1">Fleksibel</span></h1>
+                            <p class="text-xs text-slate-400 mt-0.5">Rencana Anggaran Biaya Multi-Proyek</p>
+                        </div>
+                    </div>
+                    <span id="autoSaveBadge" class="lg:hidden text-xs text-emerald-400 flex items-center gap-1 bg-slate-800 px-2.5 py-1 rounded-full">
+                        <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Tersimpan
+                    </span>
+                </div>
+
+                <!-- Template Selector & Action Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Preset Template Dropdown -->
+                    <div class="flex items-center bg-slate-800 rounded-lg border border-slate-700 px-2.5 py-1.5">
+                        <i data-lucide="layout-template" class="w-4 h-4 text-blue-400 mr-2 shrink-0"></i>
+                        <select id="templateSelect" onchange="confirmApplyTemplate(this.value)" class="bg-transparent text-xs sm:text-sm text-slate-100 focus:outline-none cursor-pointer pr-2">
+                            <option value="" disabled selected class="text-slate-800">Proyek baru dari template...</option>
+                            <option value="konstruksi" class="text-slate-900">🏗️ Konstruksi / Bangunan</option>
+                            <option value="pengadaan" class="text-slate-900">📦 Pengadaan Barang</option>
+                            <option value="event" class="text-slate-900">🎉 Event / Acara</option>
+                            <option value="it" class="text-slate-900">💻 Proyek IT / Software</option>
+                            <option value="kosong" class="text-slate-900">📄 Kosong (Custom)</option>
+                        </select>
+                    </div>
+
+                    <button onclick="saveToLocalStorage(true)" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition">
+                        <i data-lucide="save" class="w-4 h-4 text-emerald-400"></i>
+                        <span class="hidden sm:inline">Simpan</span>
+                    </button>
+
+                    <button onclick="exportCSV()" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition" title="Export ke Excel/CSV">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-green-400"></i>
+                        <span class="hidden sm:inline">CSV/Excel</span>
+                    </button>
+
+                    <button onclick="exportJSON()" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition" title="Backup Data JSON">
+                        <i data-lucide="download" class="w-4 h-4 text-amber-400"></i>
+                        <span class="hidden sm:inline">Backup</span>
+                    </button>
+
+                    <label class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer" title="Import Backup JSON">
+                        <i data-lucide="upload" class="w-4 h-4 text-sky-400"></i>
+                        <span class="hidden sm:inline">Import</span>
+                        <input type="file" id="importJsonInput" accept=".json" onchange="importJSON(event)" class="hidden">
+                    </label>
+
+                    <button onclick="window.print()" class="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span>Cetak / PDF</span>
+                    </button>
+
+                    <button onclick="openResetModal()" class="inline-flex items-center gap-1.5 bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-800/70 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition" title="Kosongkan isi proyek ini">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> Kosongkan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <section class="flex flex-wrap items-center gap-2">
+            <label for="projectSelect" class="text-sm font-semibold text-slate-700">Proyek tersimpan</label>
+            <select id="projectSelect" onchange="switchProject(this.value)" class="flex-1 min-w-[180px] max-w-md bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm"></select>
+            <button onclick="newProject('kosong')" class="inline-flex items-center gap-1 bg-white border border-slate-200 hover:bg-slate-100 px-3 py-2 rounded-xl text-sm font-medium">+ Proyek baru</button>
+            <button onclick="duplicateProject()" class="inline-flex items-center gap-1 bg-white border border-slate-200 hover:bg-slate-100 px-3 py-2 rounded-xl text-sm font-medium">Duplikat</button>
+            <button onclick="deleteProject()" class="inline-flex items-center gap-1 bg-white border border-slate-200 hover:bg-slate-100 px-3 py-2 rounded-xl text-sm font-medium text-rose-700">Hapus proyek</button>
+        </section>
+
+        <!-- 1. Informasi Proyek Card -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden print-shadow-none print-border">
+            <div class="bg-slate-50 px-5 py-3 border-b border-slate-200 flex items-center justify-between print-bg-slate">
+                <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                    <i data-lucide="file-text" class="w-4 h-4 text-blue-600 no-print"></i>
+                    Informasi Proyek
+                </h2>
+                <span class="hidden lg:inline-flex text-xs text-emerald-600 font-medium items-center gap-1 no-print" id="autoSaveDesktop">
+                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Tersimpan otomatis di browser
+                </span>
+            </div>
+            <div class="p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Nama Proyek / Kegiatan</label>
+                    <input type="text" id="projName" oninput="updateProjectInfo('name', this.value)" placeholder="Contoh: Renovasi Rumah / Event Tahunan" class="w-full px-3 py-2 text-sm font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Klien / Pemilik Proyek / Instansi</label>
+                    <input type="text" id="projClient" oninput="updateProjectInfo('client', this.value)" placeholder="Nama Klien atau Perusahaan" class="w-full px-3 py-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Lokasi Proyek</label>
+                    <input type="text" id="projLocation" oninput="updateProjectInfo('location', this.value)" placeholder="Kota / Alamat Pelaksanaan" class="w-full px-3 py-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Nomor Dokumen RAB</label>
+                    <input type="text" id="projDocNo" oninput="updateProjectInfo('docNo', this.value)" placeholder="RAB/2026/001" class="w-full px-3 py-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Tanggal Penyusunan</label>
+                    <input type="date" id="projDate" oninput="updateProjectInfo('date', this.value)" class="w-full px-3 py-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Nama Penyusun / Penanggung Jawab</label>
+                    <input type="text" id="projAuthor" oninput="updateProjectInfo('author', this.value)" placeholder="Nama Lengkap / Jabatan" class="w-full px-3 py-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Ringkasan Keuangan (Dashboard Cards) -->
+        <section class="no-print grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Card 1: Biaya Langsung -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Biaya Langsung</span>
+                    <div class="p-2 bg-blue-50 text-blue-600 rounded-xl"><i data-lucide="layers" class="w-4 h-4"></i></div>
+                </div>
+                <div>
+                    <div id="dashDirectCost" class="text-2xl font-extrabold text-slate-900 tracking-tight">Rp 0</div>
+                    <p class="text-xs text-slate-500 mt-1" id="dashItemCount">0 Kategori • 0 Item</p>
+                </div>
+            </div>
+
+            <!-- Card 2: Overhead / Jasa & Keuntungan -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Overhead &amp; Jasa</span>
+                    <div class="flex items-center bg-slate-100 rounded-lg px-2 py-1 border border-slate-200">
+                        <input type="number" id="overheadPercent" min="0" max="100" step="0.5" value="10" oninput="updateSettings('overheadPercent', this.value)" class="w-11 text-right text-xs font-bold text-slate-800 bg-transparent focus:outline-none">
+                        <span class="text-xs font-bold text-slate-500 ml-0.5">%</span>
+                    </div>
+                </div>
+                <div>
+                    <div id="dashOverhead" class="text-2xl font-extrabold text-slate-900 tracking-tight">Rp 0</div>
+                    <p class="text-xs text-slate-500 mt-1">Manajemen, risiko &amp; profit</p>
+                </div>
+            </div>
+
+            <!-- Card 3: Pajak / PPN -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" id="ppnEnabled" onchange="updateSettings('ppnEnabled', this.checked)" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">PPN / Pajak</span>
+                    </label>
+                    <div class="flex items-center bg-slate-100 rounded-lg px-2 py-1 border border-slate-200">
+                        <input type="number" id="ppnPercent" min="0" max="100" step="0.5" value="11" oninput="updateSettings('ppnPercent', this.value)" class="w-11 text-right text-xs font-bold text-slate-800 bg-transparent focus:outline-none">
+                        <span class="text-xs font-bold text-slate-500 ml-0.5">%</span>
+                    </div>
+                </div>
+                <div>
+                    <div id="dashPPN" class="text-2xl font-extrabold text-slate-900 tracking-tight">Rp 0</div>
+                    <p class="text-xs text-slate-500 mt-1" id="dashPPNStatus">Aktif (dihitung dari subtotal)</p>
+                </div>
+            </div>
+
+            <!-- Card 4: Grand Total -->
+            <div class="bg-slate-900 text-white rounded-2xl p-5 shadow-md border border-slate-800 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-blue-300 uppercase tracking-wider">Grand Total (Akhir)</span>
+                    <div class="p-2 bg-blue-600/20 text-blue-400 rounded-xl"><i data-lucide="wallet" class="w-4 h-4"></i></div>
+                </div>
+                <div>
+                    <div id="dashGrandTotal" class="text-2xl font-extrabold text-white tracking-tight">Rp 0</div>
+                    <div class="flex items-center justify-between mt-1.5">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                            <input type="checkbox" id="roundEnabled" onchange="updateSettings('roundEnabled', this.checked)" class="rounded border-slate-600 bg-slate-800 text-blue-500 focus:ring-0">
+                            <span>Bulatkan ke ribuan</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Toolbar Pencarian & Tambah Kategori (No Print) -->
+        <section class="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="relative flex-1 max-w-md">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="searchInput" oninput="renderRAB()" placeholder="Cari uraian pekerjaan, kategori, atau catatan..." class="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm">
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="addCategory()" class="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm transition">
+                    <i data-lucide="folder-plus" class="w-4 h-4 text-blue-400"></i>
+                    Tambah Kategori / Grup
+                </button>
+            </div>
+        </section>
+
+        <!-- 3. Tabel RAB Dinamis -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden print-shadow-none print-border">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse" id="rabTable">
+                    <thead>
+                        <tr class="bg-slate-900 text-white text-xs uppercase tracking-wider print-bg-navy">
+                            <th class="py-3 px-3 w-12 text-center font-semibold">No</th>
+                            <th class="py-3 px-3 min-w-[240px] font-semibold">Uraian Pekerjaan / Spesifikasi Barang</th>
+                            <th class="py-3 px-2 w-24 text-right font-semibold">Volume</th>
+                            <th class="py-3 px-2 w-24 text-center font-semibold">Satuan</th>
+                            <th class="py-3 px-3 min-w-[140px] text-right font-semibold">Harga Satuan (Rp)</th>
+                            <th class="py-3 px-3 w-36 text-right font-semibold">Jumlah Harga (Rp)</th>
+                            <th class="py-3 px-3 min-w-[140px] font-semibold">Keterangan</th>
+                            <th class="py-3 px-2 w-24 text-center font-semibold no-print">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rabTableBody" class="divide-y divide-slate-200 text-sm">
+                        <!-- Rendered dynamically via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="hidden py-12 px-4 text-center">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 mb-3">
+                    <i data-lucide="clipboard-list" class="w-7 h-7"></i>
+                </div>
+                <h3 class="text-base font-bold text-slate-800">Belum ada kategori pekerjaan</h3>
+                <p class="text-sm text-slate-500 mt-1 mb-4">Tambahkan kategori baru secara manual atau pilih template proyek di bagian atas.</p>
+                <button onclick="addCategory()" class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold transition">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Tambah Kategori Pertama
+                </button>
+            </div>
+        </section>
+
+        <!-- 4. Rekapitulasi Total & Terbilang (Tampil di Layar & Cetak) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 page-break-inside-avoid">
+            <!-- Kolom Kiri: Terbilang & Catatan -->
+            <div class="lg:col-span-7 space-y-4">
+                <div class="bg-blue-50/70 border border-blue-200 rounded-2xl p-5 print-bg-slate print-border">
+                    <div class="text-xs font-bold text-blue-800 uppercase tracking-wider mb-1">Terbilang:</div>
+                    <p id="terbilangText" class="text-sm sm:text-base font-semibold italic text-slate-900 leading-relaxed">
+                        Nol Rupiah
+                    </p>
+                </div>
+
+                <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm print-shadow-none print-border">
+                    <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">Catatan / Syarat &amp; Ketentuan</label>
+                    <textarea id="projNotes" rows="3" oninput="updateProjectInfo('notes', this.value)" placeholder="Contoh: Harga dapat berubah sewaktu-waktu sesuai kondisi lapangan. Pembayaran termin 1: 30%, termin 2: 40%, pelunasan: 30%." class="w-full text-xs sm:text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"></textarea>
+                </div>
+            </div>
+
+            <!-- Kolom Kanan: Tabel Rekapitulasi Akhir -->
+            <div class="lg:col-span-5">
+                <div class="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden print-shadow-none print-border">
+                    <div class="bg-slate-50 px-5 py-3 border-b border-slate-200 print-bg-slate">
+                        <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Rekapitulasi Anggaran</h3>
+                    </div>
+                    <div class="p-5 space-y-2.5 text-sm">
+                        <div class="flex justify-between items-center text-slate-600">
+                            <span>A. Total Biaya Langsung</span>
+                            <span id="sumDirectCost" class="font-semibold text-slate-900 tabular-nums">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between items-center text-slate-600">
+                            <span id="sumOverheadLabel">B. Overhead &amp; Jasa (10%)</span>
+                            <span id="sumOverhead" class="font-semibold text-slate-900 tabular-nums">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between items-center text-slate-800 border-t border-slate-200 pt-2">
+                            <span class="font-semibold">Subtotal (A + B)</span>
+                            <span id="sumSubtotal" class="font-bold tabular-nums">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between items-center text-slate-600" id="sumPPNRow">
+                            <span id="sumPPNLabel">C. PPN (11%)</span>
+                            <span id="sumPPN" class="font-semibold text-slate-900 tabular-nums">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between items-center text-slate-500 text-xs" id="sumRoundRow">
+                            <span>Pembulatan</span>
+                            <span id="sumRound" class="tabular-nums">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between items-center bg-slate-900 text-white p-3.5 rounded-xl mt-3 print-bg-navy">
+                            <span class="font-bold uppercase tracking-wide text-xs sm:text-sm">Grand Total</span>
+                            <span id="sumGrandTotal" class="font-extrabold text-base sm:text-lg tabular-nums">Rp 0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <div id="printDoc"></div>
+
+    <!-- Datalist Satuan Fleksibel -->
+    <datalist id="unitOptions">
+        <option value="ls">Lump Sum (ls)</option>
+        <option value="m">Meter (m)</option>
+        <option value="m2">Meter Persegi (m2)</option>
+        <option value="m3">Meter Kubik (m3)</option>
+        <option value="kg">Kilogram (kg)</option>
+        <option value="unit">Unit</option>
+        <option value="pcs">Pcs / Buah</option>
+        <option value="set">Set</option>
+        <option value="paket">Paket</option>
+        <option value="titik">Titik</option>
+        <option value="hari">Hari</option>
+        <option value="bulan">Bulan</option>
+        <option value="orang">Orang / Pax</option>
+        <option value="org/hari">Orang / Hari (OH)</option>
+        <option value="jam">Jam</option>
+        <option value="rim">Rim</option>
+        <option value="box">Box / Kotak</option>
+    </datalist>
+
+    <!-- Footer (No Print) -->
+    <footer class="no-print bg-white border-t border-slate-200 mt-auto py-4">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-500">
+            <p>&copy; 2026 <strong>RAB Pro</strong> — Aplikasi Rencana Anggaran Biaya Multi-Proyek.</p>
+            <p>Data tersimpan di browser ini. Buat Backup secara berkala. Tampilan memerlukan koneksi internet.</p>
+        </div>
+    </footer>
+
+    <!-- Modal Konfirmasi Custom (Pengganti alert/confirm) -->
+    <div id="confirmModal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
+            <div class="flex items-start gap-3">
+                <div class="p-2.5 bg-amber-100 text-amber-600 rounded-xl shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 id="modalTitle" class="text-base font-bold text-slate-900">Konfirmasi</h3>
+                    <p id="modalMessage" class="text-sm text-slate-600 mt-1">Apakah Anda yakin ingin melanjutkan tindakan ini?</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 mt-6">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">Batal</button>
+                <button id="modalConfirmBtn" class="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <!-- Application JavaScript -->
+    <script>
+        // ===========================
+        // KONSTANTA & DATA TEMPLATE
+        // ===========================
+        const STORAGE_KEY = 'rab_pro_data_v1';
+
+        function todayLocal() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        const TEMPLATES = {
+            konstruksi: {
+                project: {
+                    name: 'Renovasi & Penambahan Ruang Kantor Lantai 1',
+                    client: 'PT Maju Bersama Nusantara',
+                    location: 'Jayapura, Papua',
+                    docNo: 'RAB/KONS/2026/001',
+                    date: todayLocal(),
+                    author: 'Tim Teknis & Estimator',
+                    notes: '1. Harga satuan sudah termasuk material dan upah kerja.\n2. Waktu pelaksanaan estimasi 45 hari kerja.\n3. Pembayaran dilakukan dalam 3 termin sesuai progres lapangan.'
+                },
+                settings: { overheadPercent: 10, ppnEnabled: true, ppnPercent: 11, roundEnabled: true },
+                categories: [
+                    {
+                        id: 'cat-1', name: 'Pekerjaan Persiapan',
+                        items: [
+                            { id: 'it-1', desc: 'Mobilisasi & demobilisasi alat serta tenaga kerja', qty: 1, unit: 'ls', price: 3500000, note: 'PP' },
+                            { id: 'it-2', desc: 'Pengukuran, pasang bowplank & pembersihan awal', qty: 1, unit: 'ls', price: 1800000, note: '' },
+                            { id: 'it-3', desc: 'Bongkaran dinding lama & buang puing keluar lokasi', qty: 24, unit: 'm2', price: 75000, note: '' }
+                        ]
+                    },
+                    {
+                        id: 'cat-2', name: 'Pekerjaan Dinding, Lantai & Finishing',
+                        items: [
+                            { id: 'it-4', desc: 'Pasangan dinding bata ringan 10 cm + perekat', qty: 42.5, unit: 'm2', price: 165000, note: 'Hebel' },
+                            { id: 'it-5', desc: 'Plesteran & acian dinding 2 sisi', qty: 85, unit: 'm2', price: 85000, note: 'Semen instan' },
+                            { id: 'it-6', desc: 'Pemasangan lantai granit 60x60 cm polished', qty: 36, unit: 'm2', price: 245000, note: 'Setara Indogress' },
+                            { id: 'it-7', desc: 'Pengecatan dinding interior (cat dasar + 2 lapis)', qty: 85, unit: 'm2', price: 38000, note: 'Cat tembok premium' }
+                        ]
+                    },
+                    {
+                        id: 'cat-3', name: 'Pekerjaan Mekanikal & Elektrikal',
+                        items: [
+                            { id: 'it-8', desc: 'Instalasi titik lampu downlight LED 12W', qty: 10, unit: 'titik', price: 215000, note: 'Kabel NYM 3x1.5' },
+                            { id: 'it-9', desc: 'Instalasi stop kontak dinding + arde', qty: 8, unit: 'titik', price: 195000, note: 'Kabel NYM 3x2.5' }
+                        ]
+                    }
+                ]
+            },
+            pengadaan: {
+                project: {
+                    name: 'Pengadaan Perangkat Komputer & Peralatan Kantor',
+                    client: 'Dinas / Instansi Pemerintah',
+                    location: 'Jayapura, Papua',
+                    docNo: 'RAB/PGD/2026/014',
+                    date: todayLocal(),
+                    author: 'Bagian Pengadaan',
+                    notes: '1. Barang harus baru, original, dan bergaransi resmi Indonesia minimal 1 tahun.\n2. Harga sudah termasuk ongkos kirim dan instalasi di lokasi.'
+                },
+                settings: { overheadPercent: 0, ppnEnabled: true, ppnPercent: 11, roundEnabled: false },
+                categories: [
+                    {
+                        id: 'cat-p1', name: 'Perangkat Komputer & Printer',
+                        items: [
+                            { id: 'it-p1', desc: 'Laptop Bisnis Core i5 Gen 13, RAM 16GB, SSD 512GB, Win 11', qty: 5, unit: 'unit', price: 12500000, note: 'Garansi 2 thn' },
+                            { id: 'it-p2', desc: 'Printer Ink Tank All-in-One (Print/Scan/Copy/WiFi)', qty: 2, unit: 'unit', price: 3250000, note: '' },
+                            { id: 'it-p3', desc: 'UPS 1200VA untuk proteksi daya perangkat', qty: 3, unit: 'unit', price: 1450000, note: '' }
+                        ]
+                    },
+                    {
+                        id: 'cat-p2', name: 'Perlengkapan & Furnitur Kantor',
+                        items: [
+                            { id: 'it-p4', desc: 'Meja kerja staf minimalis 120x60 cm', qty: 5, unit: 'unit', price: 1350000, note: '' },
+                            { id: 'it-p5', desc: 'Kursi kerja ergonomis jaring (hidrolik)', qty: 5, unit: 'unit', price: 1150000, note: '' }
+                        ]
+                    }
+                ]
+            },
+            event: {
+                project: {
+                    name: 'Seminar Nasional & Workshop Teknologi 2026',
+                    client: 'Komunitas Inovasi Papua',
+                    location: 'Hotel Ballroom / Convention Center',
+                    docNo: 'RAB/EVT/2026/008',
+                    date: todayLocal(),
+                    author: 'Bendahara Panitia Event',
+                    notes: 'Estimasi untuk 200 peserta, 10 panitia, dan 4 narasumber. Durasi acara 1 hari penuh (08.00 - 16.30 WIT).'
+                },
+                settings: { overheadPercent: 5, ppnEnabled: false, ppnPercent: 11, roundEnabled: true },
+                categories: [
+                    {
+                        id: 'cat-e1', name: 'Venue, Dekorasi & Multimedia',
+                        items: [
+                            { id: 'it-e1', desc: 'Sewa Ballroom (kapasitas 250 pax) + Sound System', qty: 1, unit: 'hari', price: 15000000, note: 'Full day' },
+                            { id: 'it-e2', desc: 'Backdrop Panggung LED / Vinyl 6x3 meter + Lighting', qty: 1, unit: 'paket', price: 4500000, note: '' },
+                            { id: 'it-e3', desc: 'Dokumentasi Foto & Video Aftermovie', qty: 1, unit: 'paket', price: 3500000, note: '2 kru' }
+                        ]
+                    },
+                    {
+                        id: 'cat-e2', name: 'Konsumsi Peserta & Narasumber',
+                        items: [
+                            { id: 'it-e4', desc: 'Coffee Break 2x (Pagi & Sore) peserta + panitia', qty: 215, unit: 'orang', price: 45000, note: '' },
+                            { id: 'it-e5', desc: 'Makan Siang Box / Prasmanan', qty: 215, unit: 'orang', price: 75000, note: '' }
+                        ]
+                    },
+                    {
+                        id: 'cat-e3', name: 'Narasumber & Perlengkapan',
+                        items: [
+                            { id: 'it-e6', desc: 'Honorarium Narasumber / Pembicara Utama', qty: 4, unit: 'orang', price: 3000000, note: '' },
+                            { id: 'it-e7', desc: 'Seminar Kit (Goodie bag, notebook, pulpen, ID card)', qty: 200, unit: 'set', price: 35000, note: '' }
+                        ]
+                    }
+                ]
+            },
+            it: {
+                project: {
+                    name: 'Pembuatan Aplikasi Web & Dashboard Manajemen Aset',
+                    client: 'PT Karya Digital Mandiri',
+                    location: 'Remote / Hybrid',
+                    docNo: 'RAB/IT/2026/022',
+                    date: todayLocal(),
+                    author: 'Project Manager IT',
+                    notes: '1. Estimasi pengerjaan 8 minggu (2 bulan).\n2. Termasuk masa garansi perbaikan bug selama 3 bulan setelah Go-Live.'
+                },
+                settings: { overheadPercent: 15, ppnEnabled: true, ppnPercent: 11, roundEnabled: false },
+                categories: [
+                    {
+                        id: 'cat-i1', name: 'Analisis Sistem & Desain UI/UX',
+                        items: [
+                            { id: 'it-i1', desc: 'Requirement gathering, alur sistem & wireframe', qty: 1, unit: 'paket', price: 6500000, note: 'Sprint 1' },
+                            { id: 'it-i2', desc: 'Desain UI/UX interaktif di Figma (Desktop & Mobile)', qty: 1, unit: 'paket', price: 8500000, note: 'Max 2x revisi' }
+                        ]
+                    },
+                    {
+                        id: 'cat-i2', name: 'Pengembangan Aplikasi (Development)',
+                        items: [
+                            { id: 'it-i3', desc: 'Frontend Development (Responsive Web App)', qty: 2, unit: 'bulan', price: 12000000, note: '1 dev' },
+                            { id: 'it-i4', desc: 'Backend API, Database & Integrasi Autentikasi', qty: 2, unit: 'bulan', price: 14000000, note: '1 dev' },
+                            { id: 'it-i5', desc: 'Quality Assurance (Testing) & Deployment ke Server', qty: 1, unit: 'paket', price: 5000000, note: '' }
+                        ]
+                    },
+                    {
+                        id: 'cat-i3', name: 'Infrastruktur & Domain (Tahun Pertama)',
+                        items: [
+                            { id: 'it-i6', desc: 'Cloud VPS Server (4 vCPU, 8GB RAM, SSD)', qty: 12, unit: 'bulan', price: 450000, note: '' },
+                            { id: 'it-i7', desc: 'Registrasi Domain (.co.id / .com) & SSL', qty: 1, unit: 'paket', price: 600000, note: 'Per tahun' }
+                        ]
+                    }
+                ]
+            },
+            kosong: {
+                project: {
+                    name: 'Proyek Baru',
+                    client: '',
+                    location: '',
+                    docNo: 'RAB/2026/001',
+                    date: todayLocal(),
+                    author: '',
+                    notes: ''
+                },
+                settings: { overheadPercent: 0, ppnEnabled: false, ppnPercent: 11, roundEnabled: false },
+                categories: [
+                    {
+                        id: 'cat-k1', name: 'Kategori Pekerjaan Utama',
+                        items: [
+                            { id: 'it-k1', desc: 'Item pekerjaan pertama', qty: 1, unit: 'ls', price: 0, note: '' }
+                        ]
+                    }
+                ]
+            }
+        };
+
+        // ===========================
+        // STATE APLIKASI
+        // ===========================
+        let state = JSON.parse(JSON.stringify(TEMPLATES.konstruksi));
+        let confirmCallback = null;
+
+        // ===========================
+        // HELPER & FORMATTER
+        // ===========================
+        function uid(prefix = 'id') {
+            return prefix + '-' + Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
+        }
+
+        function formatRupiah(num) {
+            const val = Number(num) || 0;
+            return 'Rp ' + Math.round(val).toLocaleString('id-ID');
+        }
+
+        function formatNumber(num) {
+            const val = Number(num) || 0;
+            return val.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        }
+
+        function toRoman(num) {
+            const map = [
+                [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
+                [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+                [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+            ];
+            let res = '';
+            for (const [val, sym] of map) {
+                while (num >= val) { res += sym; num -= val; }
+            }
+            return res;
+        }
+
+        function formatDateIndo(dateStr) {
+            if (!dateStr) return '-';
+            const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+            const d = new Date(dateStr + 'T00:00:00');
+            if (isNaN(d.getTime())) return dateStr;
+            return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+        }
+
+        // Fungsi Terbilang Bahasa Indonesia
+        function terbilang(nilai) {
+            nilai = Math.floor(Math.abs(Number(nilai) || 0));
+            const huruf = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas'];
+            let temp = '';
+            if (nilai < 12) {
+                temp = ' ' + huruf[nilai];
+            } else if (nilai < 20) {
+                temp = terbilang(nilai - 10) + ' Belas';
+            } else if (nilai < 100) {
+                temp = terbilang(Math.floor(nilai / 10)) + ' Puluh' + terbilang(nilai % 10);
+            } else if (nilai < 200) {
+                temp = ' Seratus' + terbilang(nilai - 100);
+            } else if (nilai < 1000) {
+                temp = terbilang(Math.floor(nilai / 100)) + ' Ratus' + terbilang(nilai % 100);
+            } else if (nilai < 2000) {
+                temp = ' Seribu' + terbilang(nilai - 1000);
+            } else if (nilai < 1000000) {
+                temp = terbilang(Math.floor(nilai / 1000)) + ' Ribu' + terbilang(nilai % 1000);
+            } else if (nilai < 1000000000) {
+                temp = terbilang(Math.floor(nilai / 1000000)) + ' Juta' + terbilang(nilai % 1000000);
+            } else if (nilai < 1000000000000) {
+                temp = terbilang(Math.floor(nilai / 1000000000)) + ' Miliar' + terbilang(nilai % 1000000000);
+            } else if (nilai < 1000000000000000) {
+                temp = terbilang(Math.floor(nilai / 1000000000000)) + ' Triliun' + terbilang(nilai % 1000000000000);
+            }
+            return temp;
+        }
+
+        function getTerbilangRupiah(num) {
+            const val = Math.floor(Math.abs(Number(num) || 0));
+            if (val === 0) return 'Nol Rupiah';
+            return (terbilang(val).trim().replace(/\s+/g, ' ')) + ' Rupiah';
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // Angka format Indonesia: 1.250.000 atau 12,5
+        function parseNum(v) {
+            if (typeof v === 'number') return Number.isFinite(v) ? Math.max(0, v) : 0;
+            let t = String(v ?? '').replace(/[^0-9.,]/g, '');
+            if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+            else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+            return parseFloat(t) || 0;
+        }
+
+        function fmtInput(n) {
+            return (Number(n) || 0).toLocaleString('id-ID', { maximumFractionDigits: 3 });
+        }
+
+        const lineTotal = i => Math.round(i.qty * i.price);
+        const catTotal = c => c.items.reduce((sum, i) => sum + lineTotal(i), 0);
+
+        // Satu-satunya sumber perhitungan: layar, cetak, dan CSV
+        function compute() {
+            const s = state.settings;
+            const direct = state.categories.reduce((sum, c) => sum + catTotal(c), 0);
+            const overhead = Math.round(direct * s.overheadPercent / 100);
+            const subtotal = direct + overhead;
+            const ppn = s.ppnEnabled ? Math.round(subtotal * s.ppnPercent / 100) : 0;
+            const raw = subtotal + ppn;
+            const grand = s.roundEnabled ? Math.round(raw / 1000) * 1000 : raw;
+            return { direct, overhead, subtotal, ppn, grand, diff: grand - raw };
+        }
+
+        // Bersihkan data dari penyimpanan / file import
+        function normalize(data) {
+            if (!data || typeof data.project !== 'object' || !data.project || !data.settings || !Array.isArray(data.categories)) return null;
+            const str = v => String(v ?? '');
+            const project = {};
+            ['name', 'client', 'location', 'docNo', 'date', 'author', 'notes'].forEach(k => project[k] = str(data.project[k]));
+            const s = data.settings;
+            return {
+                id: uid('prj'),
+                project,
+                settings: {
+                    overheadPercent: parseNum(s.overheadPercent),
+                    ppnEnabled: !!s.ppnEnabled,
+                    ppnPercent: parseNum(s.ppnPercent),
+                    roundEnabled: !!s.roundEnabled
+                },
+                categories: data.categories.filter(Boolean).map(c => ({
+                    id: uid('cat'),
+                    name: str(c.name),
+                    items: (Array.isArray(c.items) ? c.items : []).filter(Boolean).map(i => ({
+                        id: uid('it'), desc: str(i.desc), qty: parseNum(i.qty), unit: str(i.unit), price: parseNum(i.price), note: str(i.note)
+                    }))
+                }))
+            };
+        }
+
+        // ===========================
+        // TOAST & MODAL
+        // ===========================
+        function showToast(message, type = 'success', undo = null) {
+            const container = document.getElementById('toastContainer');
+            const colors = {
+                success: 'bg-slate-900 text-white border-emerald-500',
+                info: 'bg-slate-900 text-white border-blue-500',
+                warning: 'bg-slate-900 text-white border-amber-500',
+                error: 'bg-rose-900 text-white border-rose-500'
+            };
+            const el = document.createElement('div');
+            el.className = `toast-enter pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs sm:text-sm font-medium ${colors[type] || colors.info}`;
+            el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            if (undo) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = 'Urungkan';
+                b.className = 'ml-auto underline font-bold';
+                b.onclick = () => { undo(); el.remove(); };
+                el.appendChild(b);
+            }
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => el.remove(), 250);
+            }, undo ? 7000 : 2600);
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalMessage').textContent = message;
+            confirmCallback = onConfirm;
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        document.getElementById('modalConfirmBtn').addEventListener('click', () => {
+            if (typeof confirmCallback === 'function') confirmCallback();
+            closeConfirmModal();
+        });
+
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeConfirmModal(); });
+
+        // ===========================
+        // LOCALSTORAGE
+        // ===========================
+        const MULTI_KEY = 'rab_pro_projects_v2';
+        let projects = [];
+        let storageBroken = false; // data lama rusak: jangan ditimpa
+
+        function setSaveStatus(ok) {
+            const desk = document.getElementById('autoSaveDesktop');
+            const mob = document.getElementById('autoSaveBadge');
+            desk.textContent = ok ? '✓ Tersimpan otomatis di browser' : '⚠ Belum tersimpan, segera Backup';
+            mob.textContent = ok ? '✓ Tersimpan' : '⚠ Belum tersimpan';
+            [desk, mob].forEach(el => el.style.color = ok ? '' : '#e11d48');
+        }
+
+        function saveToLocalStorage(showMsg = false) {
+            let ok = !storageBroken;
+            try {
+                if (ok) localStorage.setItem(MULTI_KEY, JSON.stringify({ active: state.id, projects }));
+            } catch (e) { ok = false; }
+            setSaveStatus(ok);
+            if (showMsg) showToast(ok ? 'Data RAB tersimpan di browser.' : 'Gagal menyimpan. Gunakan tombol Backup.', ok ? 'success' : 'error');
+        }
+
+        function loadFromLocalStorage() {
+            try {
+                const raw = localStorage.getItem(MULTI_KEY);
+                if (raw) {
+                    const saved = JSON.parse(raw);
+                    let active = null;
+                    projects = saved.projects.map(p => {
+                        const n = normalize(p);
+                        if (p.id === saved.active) active = n;
+                        return n;
+                    }).filter(Boolean);
+                    state = active || projects[0];
+                } else {
+                    // Pindahkan data versi lama
+                    const old = localStorage.getItem(STORAGE_KEY);
+                    state = (old && normalize(JSON.parse(old))) || null;
+                    if (old && !state) storageBroken = true;
+                    if (state) projects = [state];
+                }
+            } catch (e) {
+                console.warn('Gagal memuat data:', e);
+                storageBroken = true;
+                projects = [];
+                state = null;
+            }
+            if (!state) {
+                state = normalize(TEMPLATES.konstruksi);
+                projects = [state];
+            }
+        }
+
+        // ===========================
+        // PROYEK
+        // ===========================
+        function renderProjectSelect() {
+            const sel = document.getElementById('projectSelect');
+            sel.innerHTML = projects.map(p => `<option value="${p.id}">${escapeHtml(p.project.name || '(Tanpa nama)')}</option>`).join('');
+            sel.value = state.id;
+        }
+
+        function showProject(p) {
+            state = p;
+            document.getElementById('searchInput').value = '';
+            syncFormFields();
+            renderProjectSelect();
+            renderRAB();
+            saveToLocalStorage(false);
+        }
+
+        function switchProject(id) {
+            const p = projects.find(x => x.id === id);
+            if (p) showProject(p);
+        }
+
+        function addProject(p) {
+            projects.push(p);
+            showProject(p);
+        }
+
+        function newProject(templateKey) {
+            addProject(normalize(TEMPLATES[templateKey]));
+            showToast('Proyek baru dibuat.', 'info');
+        }
+
+        function duplicateProject() {
+            const copy = normalize(state);
+            copy.project.name += ' (salinan)';
+            addProject(copy);
+            showToast('Proyek diduplikasi.', 'info');
+        }
+
+        function deleteProject() {
+            openConfirmModal('Hapus proyek ini?', `"${state.project.name || '(Tanpa nama)'}" akan dihapus permanen dari browser.`, () => {
+                projects = projects.filter(p => p.id !== state.id);
+                if (!projects.length) projects = [normalize(TEMPLATES.kosong)];
+                showProject(projects[0]);
+                showToast('Proyek dihapus.', 'warning');
+            });
+        }
+
+        // ===========================
+        // UPDATE FORM & SETTINGS
+        // ===========================
+        function syncFormFields() {
+            document.getElementById('projName').value = state.project.name || '';
+            document.getElementById('projClient').value = state.project.client || '';
+            document.getElementById('projLocation').value = state.project.location || '';
+            document.getElementById('projDocNo').value = state.project.docNo || '';
+            document.getElementById('projDate').value = state.project.date || '';
+            document.getElementById('projAuthor').value = state.project.author || '';
+            document.getElementById('projNotes').value = state.project.notes || '';
+
+            document.getElementById('overheadPercent').value = state.settings.overheadPercent ?? 0;
+            document.getElementById('ppnEnabled').checked = !!state.settings.ppnEnabled;
+            document.getElementById('ppnPercent').value = state.settings.ppnPercent ?? 11;
+            document.getElementById('roundEnabled').checked = !!state.settings.roundEnabled;
+
+        }
+
+        function updateProjectInfo(key, value) {
+            state.project[key] = value;
+            if (key === 'name') renderProjectSelect();
+            saveToLocalStorage(false);
+        }
+
+        function updateSettings(key, value) {
+            if (key === 'overheadPercent' || key === 'ppnPercent') {
+                state.settings[key] = Math.min(100, parseNum(value));
+            } else {
+                state.settings[key] = !!value;
+            }
+            calculateTotals();
+            saveToLocalStorage(false);
+        }
+
+        // ===========================
+        // TEMPLATE & RESET
+        // ===========================
+        function confirmApplyTemplate(templateKey) {
+            document.getElementById('templateSelect').value = '';
+            if (TEMPLATES[templateKey]) newProject(templateKey);
+        }
+
+        function openResetModal() {
+            openConfirmModal('Kosongkan isi proyek ini?', 'Semua kategori dan item pada proyek yang sedang dibuka akan dihapus. Proyek lain tidak terpengaruh.', () => {
+                state.categories = [];
+                renderRAB();
+                saveToLocalStorage(false);
+                showToast('Isi proyek dikosongkan.', 'warning');
+            });
+        }
+
+        // ===========================
+        // MANAJEMEN KATEGORI & ITEM
+        // ===========================
+        function addCategory() {
+            state.categories.push({
+                id: uid('cat'),
+                name: 'Kategori Pekerjaan Baru',
+                items: [
+                    { id: uid('it'), desc: '', qty: 1, unit: 'ls', price: 0, note: '' }
+                ]
+            });
+            renderRAB();
+            saveToLocalStorage(false);
+            showToast('Kategori baru ditambahkan.', 'info');
+        }
+
+        function removeWithUndo(list, id, label) {
+            const idx = list.findIndex(x => x.id === id);
+            if (idx === -1) return;
+            const owner = state;
+            const [removed] = list.splice(idx, 1);
+            renderRAB();
+            saveToLocalStorage(false);
+            showToast(label + ' dihapus.', 'warning', () => {
+                list.splice(idx, 0, removed);
+                if (state === owner) renderRAB();
+                saveToLocalStorage(false);
+            });
+        }
+
+        function deleteCategory(catId) {
+            removeWithUndo(state.categories, catId, 'Kategori');
+        }
+
+        function updateCategoryName(catId, name) {
+            const cat = state.categories.find(c => c.id === catId);
+            if (cat) {
+                cat.name = name;
+                saveToLocalStorage(false);
+            }
+        }
+
+        function moveCategory(index, direction) {
+            const target = index + direction;
+            if (target < 0 || target >= state.categories.length) return;
+            const temp = state.categories[index];
+            state.categories[index] = state.categories[target];
+            state.categories[target] = temp;
+            renderRAB();
+            saveToLocalStorage(false);
+        }
+
+        function addItem(catId) {
+            const cat = state.categories.find(c => c.id === catId);
+            if (!cat) return;
+            cat.items.push({
+                id: uid('it'),
+                desc: '',
+                qty: 1,
+                unit: 'unit',
+                price: 0,
+                note: ''
+            });
+            renderRAB();
+            saveToLocalStorage(false);
+        }
+
+        function duplicateItem(catId, itemId) {
+            const cat = state.categories.find(c => c.id === catId);
+            if (!cat) return;
+            const idx = cat.items.findIndex(i => i.id === itemId);
+            if (idx === -1) return;
+            const copy = JSON.parse(JSON.stringify(cat.items[idx]));
+            copy.id = uid('it');
+            cat.items.splice(idx + 1, 0, copy);
+            renderRAB();
+            saveToLocalStorage(false);
+            showToast('Item berhasil diduplikasi.', 'info');
+        }
+
+        function deleteItem(catId, itemId) {
+            const cat = state.categories.find(c => c.id === catId);
+            if (cat) removeWithUndo(cat.items, itemId, 'Item');
+        }
+
+        function updateItem(catId, itemId, field, value) {
+            const cat = state.categories.find(c => c.id === catId);
+            if (!cat) return;
+            const item = cat.items.find(i => i.id === itemId);
+            if (!item) return;
+
+            if (field === 'qty' || field === 'price') {
+                item[field] = parseNum(value);
+                // Update langsung sel jumlah harga & subtotal tanpa re-render seluruh input agar fokus tidak hilang
+                const rowTotalEl = document.getElementById(`row-total-${itemId}`);
+                if (rowTotalEl) {
+                    rowTotalEl.textContent = formatRupiah(lineTotal(item));
+                }
+                const catSubtotal = catTotal(cat);
+                const catSubEl = document.getElementById(`cat-subtotal-${catId}`);
+                if (catSubEl) {
+                    catSubEl.textContent = formatRupiah(catSubtotal);
+                }
+                calculateTotals();
+            } else {
+                item[field] = value;
+            }
+            saveToLocalStorage(false);
+        }
+
+        // ===========================
+        // RENDER TABEL RAB
+        // ===========================
+        function renderRAB() {
+            const tbody = document.getElementById('rabTableBody');
+            const emptyState = document.getElementById('emptyState');
+            const searchQuery = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+
+            tbody.innerHTML = '';
+
+            if (state.categories.length === 0) {
+                emptyState.classList.remove('hidden');
+                calculateTotals();
+                window.lucide?.createIcons();
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            let visibleCount = 0;
+
+            state.categories.forEach((cat, catIdx) => {
+                const catMatches = searchQuery && cat.name.toLowerCase().includes(searchQuery);
+                const filteredItems = searchQuery && !catMatches
+                    ? cat.items.filter(i =>
+                        (i.desc || '').toLowerCase().includes(searchQuery) ||
+                        (i.note || '').toLowerCase().includes(searchQuery) ||
+                        (i.unit || '').toLowerCase().includes(searchQuery)
+                    )
+                    : cat.items;
+
+                if (searchQuery && !catMatches && filteredItems.length === 0) return;
+                visibleCount++;
+
+                const catSubtotal = catTotal(cat);
+
+                // Baris Header Kategori
+                const catRow = document.createElement('tr');
+                catRow.className = 'bg-slate-100/90 border-t-2 border-slate-300 print-bg-slate';
+                catRow.innerHTML = `
+                    <td class="py-2.5 px-3 text-center font-extrabold text-slate-900">${toRoman(catIdx + 1)}</td>
+                    <td colspan="6" class="py-2 px-3">
+                        <input type="text" value="${escapeHtml(cat.name)}" oninput="updateCategoryName('${cat.id}', this.value)"
+                            placeholder="Nama Kategori Pekerjaan"
+                            class="w-full font-bold text-slate-900 bg-transparent border border-transparent hover:border-slate-300 focus:border-blue-500 focus:bg-white rounded px-2 py-1 focus:outline-none transition">
+                    </td>
+                    <td class="py-2 px-2 text-center no-print">
+                        <div class="flex items-center justify-center gap-0.5">
+                            <button onclick="moveCategory(${catIdx}, -1)" ${catIdx === 0 ? 'disabled' : ''} title="Pindah ke Atas" class="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded disabled:opacity-30">
+                                <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="moveCategory(${catIdx}, 1)" ${catIdx === state.categories.length - 1 ? 'disabled' : ''} title="Pindah ke Bawah" class="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded disabled:opacity-30">
+                                <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="addItem('${cat.id}')" title="Tambah Item" class="p-1 text-blue-600 hover:bg-blue-100 rounded">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="deleteCategory('${cat.id}')" title="Hapus Kategori" class="p-1 text-rose-600 hover:bg-rose-100 rounded">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(catRow);
+
+                // Baris-baris Item Pekerjaan
+                filteredItems.forEach((item, itemIdx) => {
+                    const rowTotal = lineTotal(item);
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-blue-50/40 transition';
+                    tr.innerHTML = `
+                        <td class="py-2 px-3 text-center text-slate-500 text-xs">${cat.items.indexOf(item) + 1}</td>
+                        <td class="py-1.5 px-2">
+                            <input type="text" value="${escapeHtml(item.desc)}" oninput="updateItem('${cat.id}', '${item.id}', 'desc', this.value)"
+                                placeholder="Uraian pekerjaan / spesifikasi barang..."
+                                class="w-full px-2 py-1 text-sm text-slate-800 bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-500 focus:bg-white rounded focus:outline-none">
+                        </td>
+                        <td class="py-1.5 px-1">
+                            <input type="text" inputmode="decimal" value="${fmtInput(item.qty)}" aria-label="Volume" onblur="this.value = fmtInput(parseNum(this.value))" oninput="updateItem('${cat.id}', '${item.id}', 'qty', this.value)"
+                                class="w-full px-2 py-1 text-sm text-right font-medium text-slate-900 bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-500 focus:bg-white rounded focus:outline-none tabular-nums">
+                        </td>
+                        <td class="py-1.5 px-1">
+                            <input type="text" list="unitOptions" value="${escapeHtml(item.unit)}" oninput="updateItem('${cat.id}', '${item.id}', 'unit', this.value)"
+                                placeholder="sat"
+                                class="w-full px-1.5 py-1 text-sm text-center text-slate-700 bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-500 focus:bg-white rounded focus:outline-none">
+                        </td>
+                        <td class="py-1.5 px-2">
+                            <input type="text" inputmode="decimal" value="${fmtInput(item.price)}" aria-label="Harga satuan" onblur="this.value = fmtInput(parseNum(this.value))" oninput="updateItem('${cat.id}', '${item.id}', 'price', this.value)"
+                                class="w-full px-2 py-1 text-sm text-right font-medium text-slate-900 bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-500 focus:bg-white rounded focus:outline-none tabular-nums">
+                        </td>
+                        <td id="row-total-${item.id}" class="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                            ${formatRupiah(rowTotal)}
+                        </td>
+                        <td class="py-1.5 px-2">
+                            <input type="text" value="${escapeHtml(item.note)}" oninput="updateItem('${cat.id}', '${item.id}', 'note', this.value)"
+                                placeholder="Catatan..."
+                                class="w-full px-2 py-1 text-xs text-slate-600 bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-500 focus:bg-white rounded focus:outline-none">
+                        </td>
+                        <td class="py-1.5 px-2 text-center no-print">
+                            <div class="flex items-center justify-center gap-1">
+                                <button onclick="duplicateItem('${cat.id}', '${item.id}')" title="Duplikasi Item" class="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded">
+                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button onclick="deleteItem('${cat.id}', '${item.id}')" title="Hapus Item" class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded">
+                                    <i data-lucide="x" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                // Baris Subtotal Kategori
+                const subRow = document.createElement('tr');
+                subRow.className = 'bg-slate-50/70 border-b border-slate-200';
+                subRow.innerHTML = `
+                    <td colspan="2" class="py-2 px-3 no-print">
+                        <button onclick="addItem('${cat.id}')" class="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800 transition">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Baris Item
+                        </button>
+                    </td>
+                    <td colspan="3" class="py-2 px-3 text-right text-xs font-bold text-slate-600">Subtotal kategori</td>
+                    <td id="cat-subtotal-${cat.id}" class="py-2 px-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                        ${formatRupiah(catSubtotal)}
+                    </td>
+                    <td></td>
+                    <td></td>
+                `;
+                tbody.appendChild(subRow);
+            });
+
+            if (visibleCount === 0 && searchQuery) {
+                const noRes = document.createElement('tr');
+                noRes.innerHTML = `<td colspan="8" class="py-10 text-center text-slate-500 text-sm">Tidak ditemukan item pekerjaan dengan kata kunci "<strong>${escapeHtml(searchQuery)}</strong>".</td>`;
+                tbody.appendChild(noRes);
+            }
+
+            calculateTotals();
+            window.lucide?.createIcons();
+        }
+
+        // ===========================
+        // PERHITUNGAN TOTAL
+        // ===========================
+        function calculateTotals() {
+            const { direct: directCost, overhead: overheadVal, subtotal: subtotalBeforeTax, ppn: ppnVal, grand: finalGrandTotal, diff: roundDiff } = compute();
+            const totalItems = state.categories.reduce((n, c) => n + c.items.length, 0);
+            const overheadPct = state.settings.overheadPercent;
+            const ppnPct = state.settings.ppnPercent;
+            const ppnEnabled = state.settings.ppnEnabled;
+            const roundEnabled = state.settings.roundEnabled;
+
+            // Update Dashboard Cards
+            document.getElementById('dashDirectCost').textContent = formatRupiah(directCost);
+            document.getElementById('dashItemCount').textContent = `${state.categories.length} Kategori • ${totalItems} Item`;
+            document.getElementById('dashOverhead').textContent = formatRupiah(overheadVal);
+            document.getElementById('dashPPN').textContent = formatRupiah(ppnVal);
+            document.getElementById('dashPPNStatus').textContent = ppnEnabled ? `Aktif (${ppnPct}% dari subtotal)` : 'Nonaktif (tanpa pajak)';
+            document.getElementById('dashGrandTotal').textContent = formatRupiah(finalGrandTotal);
+
+            // Update Rekapitulasi Table
+            document.getElementById('sumDirectCost').textContent = formatRupiah(directCost);
+            document.getElementById('sumOverheadLabel').textContent = `B. Overhead & Jasa (${overheadPct}%)`;
+            document.getElementById('sumOverhead').textContent = formatRupiah(overheadVal);
+            document.getElementById('sumSubtotal').textContent = formatRupiah(subtotalBeforeTax);
+            document.getElementById('sumPPNLabel').textContent = `C. PPN (${ppnPct}%)`;
+            document.getElementById('sumPPN').textContent = formatRupiah(ppnVal);
+            document.getElementById('sumPPNRow').style.display = ppnEnabled ? 'flex' : 'none';
+            document.getElementById('sumRoundRow').style.display = roundEnabled ? 'flex' : 'none';
+            document.getElementById('sumRound').textContent = (roundDiff >= 0 ? '+ ' : '- ') + formatRupiah(Math.abs(roundDiff));
+            document.getElementById('sumGrandTotal').textContent = formatRupiah(finalGrandTotal);
+
+            // Update Terbilang
+            document.getElementById('terbilangText').textContent = getTerbilangRupiah(finalGrandTotal);
+        }
+
+        // ===========================
+        // EXPORT & IMPORT
+        // ===========================
+        function renderPrint() {
+            const p = state.project, s = state.settings, t = compute(), e = escapeHtml;
+            const rows = state.categories.map((c, ci) =>
+                `<tr class="b"><td class="c">${toRoman(ci + 1)}</td><td colspan="6">${e(c.name)}</td></tr>` +
+                c.items.map((i, n) => `<tr><td class="c">${n + 1}</td><td>${e(i.desc)}</td><td class="r">${fmtInput(i.qty)}</td><td class="c">${e(i.unit)}</td><td class="r">${fmtInput(i.price)}</td><td class="r">${fmtInput(lineTotal(i))}</td><td>${e(i.note)}</td></tr>`).join('') +
+                `<tr class="b"><td colspan="5" class="r">Subtotal ${toRoman(ci + 1)}</td><td class="r">${fmtInput(catTotal(c))}</td><td></td></tr>`
+            ).join('');
+            const sum = (label, val, cls = '') => `<tr class="${cls}"><td colspan="5" class="r">${label}</td><td class="r">${val}</td><td></td></tr>`;
+            const info = [['Nama Proyek', p.name], ['Klien / Instansi', p.client], ['Lokasi', p.location], ['No. Dokumen', p.docNo], ['Tanggal', formatDateIndo(p.date)]]
+                .map(([k, v]) => `<tr><td style="width:32mm">${k}</td><td style="width:3mm">:</td><td>${e(v || '-')}</td></tr>`).join('');
+            document.getElementById('printDoc').innerHTML = `
+                <h1>RENCANA ANGGARAN BIAYA (RAB)</h1>
+                <table class="info">${info}</table>
+                <table class="rab">
+                    <thead><tr><th>No</th><th style="width:34%">Uraian Pekerjaan</th><th>Vol.</th><th>Sat.</th><th>Harga Satuan (Rp)</th><th>Jumlah (Rp)</th><th>Ket.</th></tr></thead>
+                    <tbody>${rows}
+                        ${sum('Total Biaya Langsung', fmtInput(t.direct))}
+                        ${sum(`Overhead &amp; Jasa (${fmtInput(s.overheadPercent)}%)`, fmtInput(t.overhead))}
+                        ${sum('Subtotal', fmtInput(t.subtotal))}
+                        ${s.ppnEnabled ? sum(`PPN (${fmtInput(s.ppnPercent)}%)`, fmtInput(t.ppn)) : ''}
+                        ${s.roundEnabled ? sum('Pembulatan', (t.diff < 0 ? '- ' : '+ ') + fmtInput(Math.abs(t.diff))) : ''}
+                        ${sum('GRAND TOTAL (Rp)', fmtInput(t.grand), 'b')}
+                    </tbody>
+                </table>
+                <p class="words"><b>Terbilang:</b> ${getTerbilangRupiah(t.grand)}</p>
+                ${p.notes ? `<div class="notes"><b>Catatan / Syarat &amp; Ketentuan:</b>\n${e(p.notes)}</div>` : ''}
+                <div class="sig keep">
+                    <div><p>&nbsp;</p><p>Mengetahui / Menyetujui,<br><b>${e(p.client || 'Klien / Pemilik Proyek')}</b></p><p>( ________________________ )</p></div>
+                    <div><p>${p.location ? e(p.location) + ', ' : ''}${formatDateIndo(p.date)}</p><p>Dibuat oleh,<br>&nbsp;</p><p>( ${e(p.author || '________________________')} )</p></div>
+                </div>`;
+        }
+        window.addEventListener('beforeprint', renderPrint);
+
+        function exportCSV() {
+            // Pemisah kolom koma, desimal titik
+            const cell = v => {
+                if (typeof v === 'number') return String(v);
+                let t = String(v ?? '');
+                if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; // cegah teks dijalankan sebagai rumus
+                return '"' + t.replace(/"/g, '""') + '"';
+            };
+            const p = state.project, s = state.settings, t = compute();
+            const rows = [['RENCANA ANGGARAN BIAYA (RAB)'], ['Nama Proyek', p.name], ['Klien', p.client], ['Lokasi', p.location], ['No Dokumen', p.docNo], ['Tanggal', p.date], [],
+                ['No', 'Uraian Pekerjaan', 'Volume', 'Satuan', 'Harga Satuan (Rp)', 'Jumlah Harga (Rp)', 'Keterangan']];
+            state.categories.forEach((c, ci) => {
+                rows.push([toRoman(ci + 1), c.name]);
+                c.items.forEach((i, n) => rows.push([n + 1, i.desc, i.qty, i.unit, i.price, lineTotal(i), i.note]));
+                rows.push(['', 'Subtotal ' + c.name, '', '', '', catTotal(c)]);
+            });
+            const sum = (label, val) => rows.push(['', label, '', '', '', val]);
+            rows.push([]);
+            sum('Total Biaya Langsung', t.direct);
+            sum(`Overhead & Jasa (${fmtInput(s.overheadPercent)}%)`, t.overhead);
+            sum('Subtotal', t.subtotal);
+            if (s.ppnEnabled) sum(`PPN (${fmtInput(s.ppnPercent)}%)`, t.ppn);
+            if (s.roundEnabled) sum('Pembulatan', t.diff);
+            sum('GRAND TOTAL', t.grand);
+            rows.push(['', 'Terbilang: ' + getTerbilangRupiah(t.grand)]);
+            const csv = '\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\r\n');
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const safeName = (state.project.name || 'RAB').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            a.href = url;
+            a.download = `${safeName}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('File CSV/Excel berhasil di-export.', 'success');
+        }
+
+        function exportJSON() {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const safeName = (state.project.name || 'RAB_Backup').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            a.href = url;
+            a.download = `${safeName}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON berhasil diunduh.', 'success');
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const clean = normalize(parsed);
+                    if (clean) {
+                        addProject(clean);
+                        showToast('Backup di-import sebagai proyek baru.', 'success');
+                    } else {
+                        showToast('Format file JSON tidak valid.', 'error');
+                    }
+                } catch (err) {
+                    showToast('Gagal membaca file JSON.', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // ===========================
+        // INISIALISASI
+        // ===========================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadFromLocalStorage();
+            showProject(state);
+            if (storageBroken) showToast('Data lama tidak terbaca dan tidak ditimpa. Autosave dimatikan.', 'error');
+        });
+    </script>
+</body>
+</html>
